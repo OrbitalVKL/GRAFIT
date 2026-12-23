@@ -140,6 +140,15 @@ d'écran, déverrouillages, moyennes. Coucher et réveil viennent des événemen
   zéro), repère 85 dB (risque auditif). Le micro du téléphone n'est pas étalonné : +100 dB par défaut (±10 dB) ;
   `CAL 45` (`*3`) cale la lecture sur un sonomètre de référence, `CAL RESET` revient à l'estimation.
 
+## 1.21.3
+
+- **Nuits sans ouvrir l'appli (4.1 DAY, M43 HEALTH)** : le journal continu de l'APK enregistrait bien l'écran et les
+  mouvements, mais la page ne recalculait les nuits passées qu'une seule fois (changement de règle) ; après deux jours
+  sans ouvrir Grafit, les nuits intermédiaires restaient vides. À l'ouverture, si la page n'a pas été vue depuis plus de
+  12 h, le fichier du journal est relu depuis 30 h avant le dernier relevé connu (8 jours au plus) et toutes les nuits
+  manquantes sont recalculées (nuits saisies à la main `SLEPT` intactes ; entrée `NIGHTS RECOMPUTED` dans 3.3 FEED).
+  Limite : une nuit où le service lui-même était arrêté par Android (économiseur de batterie) n'a pas de relevés.
+
 ## 1.21.2
 
 - **Réveil (4.1 DAY)** : un réveil Android modifié alors que Grafit est fermée (passé de 7:00 à 8:00 la veille au

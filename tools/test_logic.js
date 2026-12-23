@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const m = html.match(/\/\/ <logic>\n([\s\S]*?)\/\/ <\/logic>/);
 if (!m) { console.error('bloc // <logic> introuvable dans index.html'); process.exit(1); }
-const L = new Function('"use strict";\n' + m[1] + '\nreturn { rteFresh, rteUsual, rteSuspect, parseEur, finSignals, finBudKey, finBudKeys, finAckMake, finAckEval, nightFind, nightShifted, mbParse, serAt, serNear, wxOverlay, quotaRoll, quotaLvl, drainRate, battPlan, alarmStep, alarmPending };')();
+const L = new Function('"use strict";\n' + m[1] + '\nreturn { rteFresh, rteUsual, rteSuspect, parseEur, finSignals, finBudKey, finBudKeys, finAckMake, finAckEval, nightFind, nightShifted, bgReplayPlan, mbParse, serAt, serNear, wxOverlay, quotaRoll, quotaLvl, drainRate, battPlan, alarmStep, alarmPending };')();
 
 let ok = 0, ko = 0;
 const test = (name, fn) => { try { fn(); ok++; console.log('  ok   ' + name); } catch (e) { ko++; console.log('  FAIL ' + name + '\n       ' + e.message); } };
@@ -313,6 +313,23 @@ console.log('DAY · ALARM REPLAY');
     assert.deepStrictEqual(L.alarmPending(null, 0, 1), []);
   });
 }
+
+test('rattrapage des nuits : absence de 2 jours → relecture depuis 30 h avant le dernier relevé, avec recalcul', () => {
+  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 50 * h, N, 3);
+  assert.strictEqual(p.rebuild, true); assert.strictEqual(p.since, N - 80 * h);
+});
+test('rattrapage : absence très longue → plafonné à 8 jours', () => {
+  const N = 1e12, p = L.bgReplayPlan(N - 30 * 24 * 3600000, N, 3);
+  assert.strictEqual(p.since, N - 8 * 24 * 3600000);
+});
+test('rattrapage : page ouverte récemment → pas de recalcul', () => {
+  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 2 * h, N, 3);
+  assert.strictEqual(p.rebuild, false); assert.strictEqual(p.since, N - 36 * h);
+});
+test('rattrapage : règle de nuit changée ou premier lancement → recalcul sur 8 jours', () => {
+  const N = 1e12; assert.strictEqual(L.bgReplayPlan(N - 1000, N, 0).rebuild, true);
+  assert.strictEqual(L.bgReplayPlan(0, N, 3).rebuild, true);
+});
 
 console.log('\n' + ok + ' ok · ' + ko + ' failed');
 process.exit(ko ? 1 : 0);
