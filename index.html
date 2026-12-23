@@ -924,7 +924,7 @@ if (typeof module !== 'undefined') module.exports = { t, STYLES, Screen, Rect, W
 
 // ---------------------------------------------------------------------------------------- configuration
 const CFG = {
-  VERSION: '1.21.2', BUILD: '20261113', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
+  VERSION: '1.21.3', BUILD: '20261223', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
   HOME: { lat: 48.853, lon: 2.349, name: 'PARIS' },      // repli neutre avant tout premier fix (ensuite : dernière position connue, gardée sur le téléphone)
   // repères météo (information, pas d'alarme) et rythme du test des voyants
   WXL: { StdP: 1013.25, HeatOut: 35 }, UI: { LampStepMs: 300 },
@@ -1131,6 +1131,14 @@ function nightFind(day3, ev, sm, alarm, until) {
     if (!best || score > best.score) best = { bed, wake, g, score, chg: sm.some(r => r[0] > bed && r[0] < wake && r[3]) };
   }
   return best;
+}
+// 1.21.3 : rattrapage des nuits. Si la page n'a pas été ouverte depuis plus de 12 h (ou règle de nuit changée), le fichier du
+// journal continu est relu depuis 30 h avant le dernier relevé connu (au plus 8 jours) et toutes les nuits manquantes sont recalculées.
+function bgReplayPlan(lastMs, nowMs, nightsV) {
+  const gap = nowMs - (lastMs || 0), catchUp = !lastMs || gap > 12 * 3600000, H = 3600000;
+  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true };
+  if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true };
+  return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false };
 }
 const nightShifted = (bed, wake, day3) => bed >= day3 || wake >= day3 + 9 * 3600;   // couché après 03:00 ou levé après 12:00
 // ---- prévision (1.20, 1.20.2) : meteoblue (basic-1h + basic-day) ou repli Open-Meteo Météo-France, posée sur la météo
@@ -6143,7 +6151,8 @@ try { const j = JSON.parse(localStorage.getItem('grafit.bg') || 'null'); if (j) 
 function bgSave() { try { localStorage.setItem('grafit.bg', JSON.stringify({ on: BGL.on, last: BGL.last, alt: BGL.alt, n: BGL.n, prev: BGL.prev, ev: BGL.ev, sm: BGL.sm, nightsV: BGL.nightsV })); } catch (e) { /* */ } }
 const bgWaiting = () => BGL.pending && now() - BGL.waitT < 6;
 function bgRequest(replay = false) {
-  const since = replay ? Math.min(BGL.last || 0, Date.now() - (BGL.nightsV !== 3 ? 8 * 24 : 36) * 3600000) : (BGL.last || 0);   // 1.20 : une semaine, une fois
+  const plan = bgReplayPlan(BGL.last, Date.now(), BGL.nightsV), since = replay ? plan.since : (BGL.last || 0);   // 1.20 : une semaine, une fois ; 1.21.3 : et après toute absence > 12 h
+  if (replay) BGL.rebuild = plan.rebuild;
   if (APK && nativeCmd({ cmd: 'bgRead', since })) { BGL.pending = true; BGL.waitT = now(); BGL.replay = replay; }
 }
 function bgSet(app, on) {
@@ -6232,9 +6241,9 @@ function bgIngest(d) {
   if (BGL.replay && d.rows) {                             // démarrage : pression 24 h reconstruite depuis le fichier du journal
     BGL.replay = false;
     if (all.filter(r => r[1] === 'S' && r[2] != null).length >= 30) { HIST.press.v = []; HIST.press.t = 0; }
-    if (BGL.nightsV !== 3 && all.length) {                // 1.20 : nuits de la semaine recalculées avec la règle 18:00 → 18:00
+    if (BGL.rebuild && all.length) {                      // 1.20 : nuits recalculées (18:00 → 18:00) ; 1.21.3 : aussi après une absence > 12 h
       nightsRebuild(all.filter(r => r[1] === 'E').map(r => [r[0] / 1000, r[2]]), all.filter(r => r[1] === 'S').map(r => [r[0] / 1000, r[8], r[12], r[4]]));
-      BGL.nightsV = 3;
+      BGL.nightsV = 3; BGL.rebuild = false;
     }
   }
   for (const r of all) if (r[0] <= (BGL.last || 0) && r[1] === 'S') bgHist(r);         // relecture : courbes seulement
