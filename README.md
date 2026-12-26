@@ -140,6 +140,13 @@ d'écran, déverrouillages, moyennes. Coucher et réveil viennent des événemen
   zéro), repère 85 dB (risque auditif). Le micro du téléphone n'est pas étalonné : +100 dB par défaut (±10 dB) ;
   `CAL 45` (`*3`) cale la lecture sur un sonomètre de référence, `CAL RESET` revient à l'estimation.
 
+## 1.21.6
+
+- **Lieu de la météo visible (M32 WEATHER)** : en 1.21.5 la ligne `FORECAST FOR` était placée en bas de la liste, que
+  les graphes de pluie et de pression rognent sur un écran de téléphone : elle n'apparaissait pas. Elle est maintenant
+  sous les afficheurs TEMP / FEELS, toujours visible (lieu, coordonnées de la requête, altitude de la maille).
+  Constaté sur une capture Chromium 390 × 780 (avant : absente ; après : présente).
+
 ## 1.21.5
 
 - **Lieu de la météo (M32 WEATHER)** : la ligne `FORECAST FOR` indique le lieu pour lequel la météo a été calculée :
