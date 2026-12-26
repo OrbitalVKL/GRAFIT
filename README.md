@@ -140,6 +140,13 @@ d'écran, déverrouillages, moyennes. Coucher et réveil viennent des événemen
   zéro), repère 85 dB (risque auditif). Le micro du téléphone n'est pas étalonné : +100 dB par défaut (±10 dB) ;
   `CAL 45` (`*3`) cale la lecture sur un sonomètre de référence, `CAL RESET` revient à l'estimation.
 
+## 1.21.5
+
+- **Lieu de la météo (M32 WEATHER)** : la ligne `FORECAST FOR` indique le lieu pour lequel la météo a été calculée :
+  coordonnées de la position au moment de la requête (GNSS, ou `LAST FIX` / `PARIS` en repli) et altitude de la maille
+  du modèle Open-Meteo. Elle remplace la ligne `PLACE`, qui montrait la position du moment et non celle de la requête.
+  Les prévisions M31 / M33 viennent de la même requête.
+
 ## 1.21.4
 
 - **Nuits manquantes dans M43 HEALTH** : le rattrapage de la 1.21.3 ne s'exécutait qu'au rechargement de la page. Or Android
