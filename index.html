@@ -924,7 +924,7 @@ if (typeof module !== 'undefined') module.exports = { t, STYLES, Screen, Rect, W
 
 // ---------------------------------------------------------------------------------------- configuration
 const CFG = {
-  VERSION: '1.21.5', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
+  VERSION: '1.21.6', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
   HOME: { lat: 48.853, lon: 2.349, name: 'PARIS' },      // repli neutre avant tout premier fix (ensuite : dernière position connue, gardée sur le téléphone)
   // repères météo (information, pas d'alarme) et rythme du test des voyants
   WXL: { StdP: 1013.25, HeatOut: 35 }, UI: { LampStepMs: 300 },
@@ -3551,6 +3551,7 @@ PAGES.M32 = { code: 'M32', name: 'WEATHER', ru: 'ПОГОДА', words: ['WEATHER
     const [hw, x2] = twoUp(ir), T = Date.now(), ni = w.hms ? wxHour(w, T) : -1, at = a => a && ni >= 0 ? a[ni] : null;
     W.readout(scr, ir.x, y, hw, 'TEMP', w.temp.toFixed(1), '°C', t.N, w.temp > CFG.WXL.HeatOut, true, 3);
     W.readout(scr, x2, y, hw, 'FEELS', w.feel.toFixed(1), '°C', t.N, false, true, 3);
+    W.kv(scr, ir.x, y + 5, ir.w, 'FORECAST FOR', wxPlace(w), t.D, t.N);      // 1.21.6 : sous les afficheurs, jamais rognée par les graphes du bas
     y += 6;
     const kvB = ir.b - (w.hp || w.mp ? 15 : 0);                      // 1.21 : place gardée pour le double graphe du bas
     const kv = (k, v, st = t.N) => { if (y < kvB) W.kv(scr, ir.x, y++, ir.w, k, v, t.D, st); };
@@ -3568,7 +3569,6 @@ PAGES.M32 = { code: 'M32', name: 'WEATHER', ru: 'ПОГОДА', words: ['WEATHER
     const uv = at(w.huv), vis = at(w.hvis);
     if (uv != null) kv('UV NOW', (+uv).toFixed(1) + ' · ' + UV_TXT(uv), uv >= 6 ? t.B : t.N);
     if (vis != null) kv('VISIBILITY', vis >= 10000 ? Math.round(vis / 1000) + ' km' : (vis / 1000).toFixed(1) + ' km', vis < 1000 ? t.B : t.N);
-    kv('FORECAST FOR', wxPlace(w));
     y++;
     // 1.21 : bas de l'encart en double graphe, sans changer de mode : pluie au quart d'heure sur 6 h, puis pression
     const ro = rainOutlook(w, T) || { state: 'dry' }, has6 = !!(w.mt && w.mp && ro.i15 >= 0), hasP = !!w.hp, room = ir.b - y;
