@@ -924,7 +924,7 @@ if (typeof module !== 'undefined') module.exports = { t, STYLES, Screen, Rect, W
 
 // ---------------------------------------------------------------------------------------- configuration
 const CFG = {
-  VERSION: '1.21.5', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
+  VERSION: '1.21.6', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
   HOME: { lat: 48.853, lon: 2.349, name: 'PARIS' },      // repli neutre avant tout premier fix (ensuite : dernière position connue, gardée sur le téléphone)
   // repères météo (information, pas d'alarme) et rythme du test des voyants
   WXL: { StdP: 1013.25, HeatOut: 35 }, UI: { LampStepMs: 300 },
@@ -1099,20 +1099,40 @@ function handledTimes(sm, a, b) {
   }
   return out;
 }
-function nightFind(day3, ev, sm, alarm, until) {
-  const from = day3 - 9 * 3600, to = Math.min(until, day3 + 15 * 3600), n0 = day3 - 5 * 3600, n1 = day3 + 7 * 3600;
+// grappes de signes d'éveil de la fenêtre de la nuit [ [début, fin], … ] (écart < 2 min fondu) ; 1.21.6 : un extinction perdue
+// (écran rallumé ou déverrouillé alors que la séance précédente n'a jamais été éteinte) ne vaut plus « écran allumé jusqu'au
+// prochain OFF » : la séance est close après 10 min, au lieu d'avaler toute la nuit.
+function nightClusters(day3, ev, sm, until) {
+  const from = day3 - 9 * 3600, to = Math.min(until, day3 + 15 * 3600);
   const marks = []; let open = null;
   for (const [ts, k] of ev) {
     if (ts < from || ts > to) continue;
+    if (open != null && (k === 'UNLOCK' || k === 'ON') && ts - open > 600) { marks.push([open, open + 600]); open = null; }
     if (k === 'UNLOCK' && open == null) open = ts;
     else if (k === 'OFF' && open != null) { marks.push([open, ts]); open = null; }
   }
   if (open != null) marks.push([open, to]);
   for (const ts of handledTimes(sm, from, to)) marks.push([ts - 60, ts]);
-  if (!marks.length) return null;
   marks.sort((x, y) => x[0] - y[0]);
-  const C = [];                                                       // grappes de signes (écart < 2 min fondu)
+  const C = [];
   for (const m of marks) { const l = C[C.length - 1]; if (l && m[0] - l[1] < 120) l[1] = Math.max(l[1], m[1]); else C.push([m[0], m[1]]); }
+  return C;
+}
+// pourquoi une nuit n'est pas trouvée (journal du FEED) : { why, n (grappes), rest (plus long repos, s) }
+function nightWhy(day3, ev, sm, until) {
+  const from = day3 - 9 * 3600, to = Math.min(until, day3 + 15 * 3600);
+  const rows = ev.filter(r => r[0] >= from && r[0] <= to).length + sm.filter(r => r[0] >= from && r[0] <= to).length;
+  if (!rows) return { why: 'NO LOG ROWS', n: 0, rest: 0 };
+  const C = nightClusters(day3, ev, sm, until);
+  if (C.length < 2) return { why: C.length ? 'ONE AWAKE BLOCK ONLY' : 'NO AWAKE SIGN', n: C.length, rest: 0 };
+  let rest = 0, any = false;
+  for (let i = 0; i < C.length - 1; i++) { const w = C[i + 1][0]; if (w >= day3 && w <= day3 + 15 * 3600) { any = true; rest = Math.max(rest, w - C[i][1]); } }
+  return { why: any ? 'LONGEST REST UNDER 3 H' : 'NO WAKE BETWEEN 03:00 AND 18:00', n: C.length, rest };
+}
+function nightFind(day3, ev, sm, alarm, until) {
+  const to = Math.min(until, day3 + 15 * 3600), n0 = day3 - 5 * 3600, n1 = day3 + 7 * 3600;
+  const C = nightClusters(day3, ev, sm, until);
+  if (!C.length) return null;
   const glance = i => {
     if (i === 0 || i >= C.length - 1) return false;
     const [a, b] = C[i];
@@ -1134,9 +1154,10 @@ function nightFind(day3, ev, sm, alarm, until) {
 }
 // 1.21.3 : rattrapage des nuits. Si la page n'a pas été ouverte depuis plus de 12 h (ou règle de nuit changée), le fichier du
 // journal continu est relu depuis 30 h avant le dernier relevé connu (au plus 8 jours) et toutes les nuits manquantes sont recalculées.
+const NIGHTS_V = 4;                                  // version de la règle des nuits : un changement force un recalcul sur 8 jours
 function bgReplayPlan(lastMs, nowMs, nightsV) {
   const gap = nowMs - (lastMs || 0), catchUp = !lastMs || gap > 12 * 3600000, H = 3600000;
-  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true, catchUp: true };
+  if (nightsV !== NIGHTS_V) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true, catchUp: true };
   if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true, catchUp: true };
   return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false, catchUp: false };
 }
@@ -6189,10 +6210,11 @@ function nightsRebuild(ev, sm) {
   for (let k = 1; k <= 8; k++) {
     const d0 = new Date(); d0.setDate(d0.getDate() - k); d0.setHours(3, 0, 0, 0);
     const day3 = d0.getTime() / 1000, d = ymdOf(day3);
-    if (day3 - 9 * 3600 < t0) continue;                                 // journal incomplet pour cette nuit
+    const dTxt = d.slice(6) + '/' + d.slice(4, 6);
+    if (day3 - 9 * 3600 < t0) { if (!DAYREC.hist.some(x => x.d === d)) log('DAY', 'NIGHT ' + dTxt + ' · LOG STARTS ' + hhmm(t0) + ' · TOO LATE'); continue; }   // journal incomplet pour cette nuit
     let h = DAYREC.hist.find(x => x.d === d); if (h && h.src === 'MANUAL') continue;
     const r = nightFind(day3, ev, sm, DAYREC.alarms[d] || null, day3 + 15 * 3600);
-    if (!r) continue;
+    if (!r) { if (!h) { const w = nightWhy(day3, ev, sm, day3 + 15 * 3600); log('DAY', 'NIGHT ' + dTxt + ' · NOT FOUND · ' + w.why + ' · ' + w.n + ' BLOCKS' + (w.rest ? ' · BEST REST ' + durHM(w.rest) : '')); } continue; }
     if (!h) { DAYREC.hist.push({ d, wake: r.wake, src: 'UNLOCK', bed: r.bed }); n++; continue; }
     let ch = false;
     if ((h.src === 'UNLOCK' || h.src === 'AUTO') && Math.abs((h.wake || 0) - r.wake) > 60) { h.wake = r.wake; h.src = 'UNLOCK'; ch = true; }
@@ -6248,7 +6270,7 @@ function bgIngest(d) {
     if (all.filter(r => r[1] === 'S' && r[2] != null).length >= 30) { HIST.press.v = []; HIST.press.t = 0; }
     if (BGL.rebuild && all.length) {                      // 1.20 : nuits recalculées (18:00 → 18:00) ; 1.21.3 : aussi après une absence > 12 h
       nightsRebuild(all.filter(r => r[1] === 'E').map(r => [r[0] / 1000, r[2]]), all.filter(r => r[1] === 'S').map(r => [r[0] / 1000, r[8], r[12], r[4]]));
-      BGL.nightsV = 3; BGL.rebuild = false;
+      BGL.nightsV = NIGHTS_V; BGL.rebuild = false;
     }
   }
   for (const r of all) if (r[0] <= (BGL.last || 0) && r[1] === 'S') bgHist(r);         // relecture : courbes seulement
