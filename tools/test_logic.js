@@ -330,6 +330,11 @@ test('rattrapage : règle de nuit changée ou premier lancement → recalcul sur
   const N = 1e12; assert.strictEqual(L.bgReplayPlan(N - 1000, N, 0).rebuild, true);
   assert.strictEqual(L.bgReplayPlan(0, N, 3).rebuild, true);
 });
+test('rattrapage : le plan signale catchUp après absence > 12 h (retour au premier plan sans rechargement)', () => {
+  const N = 1e12, h = 3600000;
+  assert.strictEqual(L.bgReplayPlan(N - 50 * h, N, 3).catchUp, true);
+  assert.strictEqual(L.bgReplayPlan(N - 2 * h, N, 3).catchUp, false);
+});
 
 console.log('\n' + ok + ' ok · ' + ko + ' failed');
 process.exit(ko ? 1 : 0);

@@ -140,6 +140,14 @@ d'écran, déverrouillages, moyennes. Coucher et réveil viennent des événemen
   zéro), repère 85 dB (risque auditif). Le micro du téléphone n'est pas étalonné : +100 dB par défaut (±10 dB) ;
   `CAL 45` (`*3`) cale la lecture sur un sonomètre de référence, `CAL RESET` revient à l'estimation.
 
+## 1.21.4
+
+- **Nuits manquantes dans M43 HEALTH** : le rattrapage de la 1.21.3 ne s'exécutait qu'au rechargement de la page. Or Android
+  laisse Grafit en mémoire : au retour au premier plan, seuls les nouveaux relevés étaient lus et seule la nuit du jour était
+  calculée, d'où des nuits vides (21, 22, 24, 25 sur la capture). Le rattrapage (relecture du journal, recalcul des nuits
+  manquantes) s'applique désormais aussi au retour au premier plan après plus de 12 h d'absence.
+  Non vérifié sur téléphone (pas d'appareil) : à confirmer après installation de l'APK.
+
 ## 1.21.3
 
 - **Nuits sans ouvrir l'appli (4.1 DAY, M43 HEALTH)** : le journal continu de l'APK enregistrait bien l'écran et les

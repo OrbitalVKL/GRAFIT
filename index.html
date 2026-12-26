@@ -924,7 +924,7 @@ if (typeof module !== 'undefined') module.exports = { t, STYLES, Screen, Rect, W
 
 // ---------------------------------------------------------------------------------------- configuration
 const CFG = {
-  VERSION: '1.21.3', BUILD: '20261223', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
+  VERSION: '1.21.4', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
   HOME: { lat: 48.853, lon: 2.349, name: 'PARIS' },      // repli neutre avant tout premier fix (ensuite : dernière position connue, gardée sur le téléphone)
   // repères météo (information, pas d'alarme) et rythme du test des voyants
   WXL: { StdP: 1013.25, HeatOut: 35 }, UI: { LampStepMs: 300 },
@@ -1136,9 +1136,9 @@ function nightFind(day3, ev, sm, alarm, until) {
 // journal continu est relu depuis 30 h avant le dernier relevé connu (au plus 8 jours) et toutes les nuits manquantes sont recalculées.
 function bgReplayPlan(lastMs, nowMs, nightsV) {
   const gap = nowMs - (lastMs || 0), catchUp = !lastMs || gap > 12 * 3600000, H = 3600000;
-  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true };
-  if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true };
-  return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false };
+  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true, catchUp: true };
+  if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true, catchUp: true };
+  return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false, catchUp: false };
 }
 const nightShifted = (bed, wake, day3) => bed >= day3 || wake >= day3 + 9 * 3600;   // couché après 03:00 ou levé après 12:00
 // ---- prévision (1.20, 1.20.2) : meteoblue (basic-1h + basic-day) ou repli Open-Meteo Météo-France, posée sur la météo
@@ -6151,7 +6151,9 @@ try { const j = JSON.parse(localStorage.getItem('grafit.bg') || 'null'); if (j) 
 function bgSave() { try { localStorage.setItem('grafit.bg', JSON.stringify({ on: BGL.on, last: BGL.last, alt: BGL.alt, n: BGL.n, prev: BGL.prev, ev: BGL.ev, sm: BGL.sm, nightsV: BGL.nightsV })); } catch (e) { /* */ } }
 const bgWaiting = () => BGL.pending && now() - BGL.waitT < 6;
 function bgRequest(replay = false) {
-  const plan = bgReplayPlan(BGL.last, Date.now(), BGL.nightsV), since = replay ? plan.since : (BGL.last || 0);   // 1.20 : une semaine, une fois ; 1.21.3 : et après toute absence > 12 h
+  const plan = bgReplayPlan(BGL.last, Date.now(), BGL.nightsV);
+  if (plan.catchUp) replay = true;                      // 1.21.4 : le rattrapage vaut aussi au retour au premier plan (la page n'est pas rechargée)
+  const since = replay ? plan.since : (BGL.last || 0);   // 1.20 : une semaine, une fois ; 1.21.3 : et après toute absence > 12 h
   if (replay) BGL.rebuild = plan.rebuild;
   if (APK && nativeCmd({ cmd: 'bgRead', since })) { BGL.pending = true; BGL.waitT = now(); BGL.replay = replay; }
 }
