@@ -924,7 +924,7 @@ if (typeof module !== 'undefined') module.exports = { t, STYLES, Screen, Rect, W
 
 // ---------------------------------------------------------------------------------------- configuration
 const CFG = {
-  VERSION: '1.21.3', BUILD: '20261223', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
+  VERSION: '1.21.5', BUILD: '20261226', OS_RU: 'ГРАФИТ', OS: 'GRAFIT OS', STATION: 'MOBILE',
   HOME: { lat: 48.853, lon: 2.349, name: 'PARIS' },      // repli neutre avant tout premier fix (ensuite : dernière position connue, gardée sur le téléphone)
   // repères météo (information, pas d'alarme) et rythme du test des voyants
   WXL: { StdP: 1013.25, HeatOut: 35 }, UI: { LampStepMs: 300 },
@@ -1136,9 +1136,9 @@ function nightFind(day3, ev, sm, alarm, until) {
 // journal continu est relu depuis 30 h avant le dernier relevé connu (au plus 8 jours) et toutes les nuits manquantes sont recalculées.
 function bgReplayPlan(lastMs, nowMs, nightsV) {
   const gap = nowMs - (lastMs || 0), catchUp = !lastMs || gap > 12 * 3600000, H = 3600000;
-  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true };
-  if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true };
-  return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false };
+  if (nightsV !== 3) return { since: Math.min(lastMs || 0, nowMs - 8 * 24 * H), rebuild: true, catchUp: true };
+  if (catchUp) return { since: Math.max(nowMs - 8 * 24 * H, (lastMs || 0) - 30 * H), rebuild: true, catchUp: true };
+  return { since: Math.min(lastMs || 0, nowMs - 36 * H), rebuild: false, catchUp: false };
 }
 const nightShifted = (bed, wake, day3) => bed >= day3 || wake >= day3 + 9 * 3600;   // couché après 03:00 ou levé après 12:00
 // ---- prévision (1.20, 1.20.2) : meteoblue (basic-1h + basic-day) ou repli Open-Meteo Météo-France, posée sur la météo
@@ -1620,7 +1620,7 @@ let TLE = A.parseTle(CFG.TLE), TLE_SRC = 'CACHED';
 const WX = { t: 0, tryT: 0, failed: false, rainT: 0, rainOn: false };
 async function fetchWx() {
   WX.tryT = now();
-  const { lat, lon } = here();
+  const { lat, lon, name: pname } = here();
   const url = u => u.replace('%LAT%', lat.toFixed(3)).replace('%LON%', lon.toFixed(3));
   try {
     let txt;
@@ -1643,7 +1643,8 @@ async function fetchWx() {
       dir: c.wind_direction_10m, gust: c.wind_gusts_10m, code: c.weather_code, pnow: c.precipitation ?? null, day: c.is_day, hp: h.pressure_msl, ht: h.temperature_2m, hpop: h.precipitation_probability, htime: h.time, ni,
       hms: h.time.map(abs), hpr: h.precipitation || null, hcode: h.weather_code || null, happ: h.apparent_temperature || null, hwind: h.wind_speed_10m || null,
       hgust: h.wind_gusts_10m || null, hdir: h.wind_direction_10m || null, hcloud: h.cloud_cover || null, huv: h.uv_index || null, hvis: h.visibility || null, hday: h.is_day || null,
-      mt: m && m.time ? m.time.map(abs) : null, mp: m ? m.precipitation : null, days, at: now() });
+      mt: m && m.time ? m.time.map(abs) : null, mp: m ? m.precipitation : null, days, at: now(),
+      pl: { lat, lon, name: pname, el: typeof j.elevation === 'number' ? j.elevation : null } });
     if (WX.failed) log('WX', 'WEATHER FEED RESTORED');
     wxTempsTick(lat, lon);
     failClose('WX');
@@ -3413,6 +3414,8 @@ function wxWetRuns(sp) {
 const UV_TXT = u => u == null ? '—' : u < 3 ? 'LOW' : u < 6 ? 'MODERATE' : u < 8 ? 'HIGH' : u < 11 ? 'VERY HIGH' : 'EXTREME';
 const tRange = (a, b) => a == null ? '—' : Math.round(a) + '–' + Math.round(b) + '°';
 const wxHead = (w, pg) => live('wx') ? (SRC.wx.mode === 'sim' ? 'SIM' : (now() - w.at > 1800 ? 'CACHED · ' : '') + (wxBackup() ? 'BACKUP ' + (w.tsrc === 'AROME' ? 'AROME' : 'OPEN-METEO') : ({ MB: 'METEOBLUE', AROME: 'MÉTÉO-FRANCE' }[w.tsrc] || 'OPEN-METEO')) + ' · ' + hhmm(w.at)) : (WX.failed ? 'FEED UNREACHABLE' : 'WAITING');
+// 1.21.5 : lieu pour lequel la météo a été calculée (position au moment de la requête, altitude de la maille du modèle)
+const wxPlace = w => { const p = w.pl || here(); return (p.name && p.name !== 'GNSS' ? p.name + ' · ' : '') + fmtLL(p.lat, p.lon) + (p.el != null ? ' · ' + Math.round(p.el) + ' m' : ''); };
 const wxStyle = () => wxBackup() ? t.TR : srcStyle('wx');
 const dayOfMs = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const dayRec = (w, ms) => { if (!w.days) return null; const d = new Date(ms), key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); return w.days.find(x => x.date === key) || null; };
@@ -3565,7 +3568,7 @@ PAGES.M32 = { code: 'M32', name: 'WEATHER', ru: 'ПОГОДА', words: ['WEATHER
     const uv = at(w.huv), vis = at(w.hvis);
     if (uv != null) kv('UV NOW', (+uv).toFixed(1) + ' · ' + UV_TXT(uv), uv >= 6 ? t.B : t.N);
     if (vis != null) kv('VISIBILITY', vis >= 10000 ? Math.round(vis / 1000) + ' km' : (vis / 1000).toFixed(1) + ' km', vis < 1000 ? t.B : t.N);
-    kv('PLACE', here().name === 'GNSS' ? fmtLL(here().lat, here().lon) : here().name);
+    kv('FORECAST FOR', wxPlace(w));
     y++;
     // 1.21 : bas de l'encart en double graphe, sans changer de mode : pluie au quart d'heure sur 6 h, puis pression
     const ro = rainOutlook(w, T) || { state: 'dry' }, has6 = !!(w.mt && w.mp && ro.i15 >= 0), hasP = !!w.hp, room = ir.b - y;
@@ -6151,7 +6154,9 @@ try { const j = JSON.parse(localStorage.getItem('grafit.bg') || 'null'); if (j) 
 function bgSave() { try { localStorage.setItem('grafit.bg', JSON.stringify({ on: BGL.on, last: BGL.last, alt: BGL.alt, n: BGL.n, prev: BGL.prev, ev: BGL.ev, sm: BGL.sm, nightsV: BGL.nightsV })); } catch (e) { /* */ } }
 const bgWaiting = () => BGL.pending && now() - BGL.waitT < 6;
 function bgRequest(replay = false) {
-  const plan = bgReplayPlan(BGL.last, Date.now(), BGL.nightsV), since = replay ? plan.since : (BGL.last || 0);   // 1.20 : une semaine, une fois ; 1.21.3 : et après toute absence > 12 h
+  const plan = bgReplayPlan(BGL.last, Date.now(), BGL.nightsV);
+  if (plan.catchUp) replay = true;                      // 1.21.4 : le rattrapage vaut aussi au retour au premier plan (la page n'est pas rechargée)
+  const since = replay ? plan.since : (BGL.last || 0);   // 1.20 : une semaine, une fois ; 1.21.3 : et après toute absence > 12 h
   if (replay) BGL.rebuild = plan.rebuild;
   if (APK && nativeCmd({ cmd: 'bgRead', since })) { BGL.pending = true; BGL.waitT = now(); BGL.replay = replay; }
 }
