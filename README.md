@@ -140,6 +140,23 @@ d'écran, déverrouillages, moyennes. Coucher et réveil viennent des événemen
   zéro), repère 85 dB (risque auditif). Le micro du téléphone n'est pas étalonné : +100 dB par défaut (±10 dB) ;
   `CAL 45` (`*3`) cale la lecture sur un sonomètre de référence, `CAL RESET` revient à l'estimation.
 
+## 1.21.7
+
+- **Nuits manquantes (M43 HEALTH), 2e passe** : (1) si l'événement « écran éteint » d'une séance du soir manquait au journal,
+  la détection comptait l'écran allumé jusqu'au prochain extinction (le lendemain) et la nuit entière disparaissait ; un
+  allumage ou déverrouillage alors qu'une séance est restée ouverte la clôt désormais après 10 min. (2) La règle des nuits passe
+  en version 4 : un recalcul complet sur 8 jours se lance une fois au premier démarrage après la mise à jour, sans attendre une
+  absence de 12 h. (3) Diagnostic : pour chaque nuit encore introuvable, 3.3 FEED note `NIGHT jj/mm · NOT FOUND · <raison>`
+  (aucun relevé, aucun signe d'éveil, repos le plus long < 3 h…) ou `LOG STARTS … · TOO LATE` si le journal ne remonte pas assez.
+  La cause réelle n'a pas pu être confirmée sans le journal du téléphone : ces lignes la diront.
+
+## 1.21.6
+
+- **Lieu de la météo visible (M32 WEATHER)** : en 1.21.5 la ligne `FORECAST FOR` était placée en bas de la liste, que
+  les graphes de pluie et de pression rognent sur un écran de téléphone : elle n'apparaissait pas. Elle est maintenant
+  sous les afficheurs TEMP / FEELS, toujours visible (lieu, coordonnées de la requête, altitude de la maille).
+  Constaté sur une capture Chromium 390 × 780 (avant : absente ; après : présente).
+
 ## 1.21.5
 
 - **Lieu de la météo (M32 WEATHER)** : la ligne `FORECAST FOR` indique le lieu pour lequel la météo a été calculée :

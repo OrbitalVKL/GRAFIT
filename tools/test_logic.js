@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const m = html.match(/\/\/ <logic>\n([\s\S]*?)\/\/ <\/logic>/);
 if (!m) { console.error('bloc // <logic> introuvable dans index.html'); process.exit(1); }
-const L = new Function('"use strict";\n' + m[1] + '\nreturn { rteFresh, rteUsual, rteSuspect, parseEur, finSignals, finBudKey, finBudKeys, finAckMake, finAckEval, nightFind, nightShifted, bgReplayPlan, mbParse, serAt, serNear, wxOverlay, quotaRoll, quotaLvl, drainRate, battPlan, alarmStep, alarmPending };')();
+const L = new Function('"use strict";\n' + m[1] + '\nreturn { rteFresh, rteUsual, rteSuspect, parseEur, finSignals, finBudKey, finBudKeys, finAckMake, finAckEval, nightFind, nightShifted, nightWhy, bgReplayPlan, mbParse, serAt, serNear, wxOverlay, quotaRoll, quotaLvl, drainRate, battPlan, alarmStep, alarmPending };')();
 
 let ok = 0, ko = 0;
 const test = (name, fn) => { try { fn(); ok++; console.log('  ok   ' + name); } catch (e) { ko++; console.log('  FAIL ' + name + '\n       ' + e.message); } };
@@ -315,25 +315,38 @@ console.log('DAY · ALARM REPLAY');
 }
 
 test('rattrapage des nuits : absence de 2 jours → relecture depuis 30 h avant le dernier relevé, avec recalcul', () => {
-  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 50 * h, N, 3);
+  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 50 * h, N, 4);
   assert.strictEqual(p.rebuild, true); assert.strictEqual(p.since, N - 80 * h);
 });
 test('rattrapage : absence très longue → plafonné à 8 jours', () => {
-  const N = 1e12, p = L.bgReplayPlan(N - 30 * 24 * 3600000, N, 3);
+  const N = 1e12, p = L.bgReplayPlan(N - 30 * 24 * 3600000, N, 4);
   assert.strictEqual(p.since, N - 8 * 24 * 3600000);
 });
 test('rattrapage : page ouverte récemment → pas de recalcul', () => {
-  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 2 * h, N, 3);
+  const N = 1e12, h = 3600000, p = L.bgReplayPlan(N - 2 * h, N, 4);
   assert.strictEqual(p.rebuild, false); assert.strictEqual(p.since, N - 36 * h);
 });
 test('rattrapage : règle de nuit changée ou premier lancement → recalcul sur 8 jours', () => {
   const N = 1e12; assert.strictEqual(L.bgReplayPlan(N - 1000, N, 0).rebuild, true);
-  assert.strictEqual(L.bgReplayPlan(0, N, 3).rebuild, true);
+  assert.strictEqual(L.bgReplayPlan(0, N, 4).rebuild, true);
 });
 test('rattrapage : le plan signale catchUp après absence > 12 h (retour au premier plan sans rechargement)', () => {
   const N = 1e12, h = 3600000;
-  assert.strictEqual(L.bgReplayPlan(N - 50 * h, N, 3).catchUp, true);
-  assert.strictEqual(L.bgReplayPlan(N - 2 * h, N, 3).catchUp, false);
+  assert.strictEqual(L.bgReplayPlan(N - 50 * h, N, 4).catchUp, true);
+  assert.strictEqual(L.bgReplayPlan(N - 2 * h, N, 4).catchUp, false);
+});
+
+// 1.21.6 : extinction perdue
+const DX = 1_800_000_000 - (1_800_000_000 % 86400) + 3 * 3600;   // une date quelconque à 03:00 UTC (les fonctions ne dépendent que des écarts)
+test('OFF du soir perdu : l\'ON du matin clôt la séance, la nuit est quand même trouvée', () => {
+  const ev = [[DX - 4 * H, 'UNLOCK'], [DX + 7 * H, 'ON'], [DX + 7 * H + 5, 'UNLOCK'], [DX + 7 * H + 300, 'OFF']];
+  const r = L.nightFind(DX, ev, [], null, DX + 15 * H);
+  assert.ok(r, 'nuit trouvée'); assert.ok(r.wake >= DX + 7 * H - 5 && r.wake <= DX + 7 * H + 5); assert.ok(r.bed < DX - 3 * H);
+});
+test('nightWhy : pas de journal → NO LOG ROWS ; repos trop court → LONGEST REST UNDER 3 H', () => {
+  assert.strictEqual(L.nightWhy(DX, [], [], DX + 15 * H).why, 'NO LOG ROWS');
+  const ev = [[DX - 4 * H, 'UNLOCK'], [DX - 4 * H + 60, 'OFF'], [DX - 1 * H, 'UNLOCK'], [DX - 1 * H + 60, 'OFF'], [DX + 1 * H, 'UNLOCK'], [DX + 1 * H + 60, 'OFF']];
+  const w = L.nightWhy(DX, ev, [], DX + 15 * H); assert.strictEqual(w.why, 'LONGEST REST UNDER 3 H'); assert.ok(w.rest > 0);
 });
 
 console.log('\n' + ok + ' ok · ' + ko + ' failed');
